@@ -1,0 +1,35 @@
+<details class="wrapper-member" id="{{ w.anchor }}">
+<summary><span class="wrapper-header"><span class="wrapper-name">{{ w.name }}</span><span class="member-version">{{ w.version_tool }}{% if w.version_wrapper %}+{{ w.version_wrapper }}{% endif %}</span></span></summary>
+<section class="inline-section entry-software" id="{{ w.anchor }}-requirements">
+<h3{% if wrappers|length == 1 %} id="dependencies"{% endif %}>Requirements</h3>
+{% set rows = detail_software_rows(w.requirements, w.main_dependency, w.tool_software | default([]), w.is_data_manager) %}
+{% if rows %}
+<div class="detail-table-scroll" role="region" aria-label="Software versions and licences" tabindex="0">
+{{ ui.requirements_table(rows, static_base=static_base, show_roles=w.is_data_manager) }}
+</div>
+<p class="detail-table-hint">Scroll horizontally to see all software details.</p>
+{% elif not w.is_data_manager %}<p class="muted">None specified.</p>{% endif %}
+{% if w.is_data_manager %}
+<div class="entry-compatibility"><h4>Data compatibility</h4>
+<div class="cell-dep">{{ ui.manager_software(w.software_compatibility) }}</div></div>
+{% endif %}
+</section>
+
+<section class="inline-section wrapper-help" id="{{ w.anchor }}-help" x-ignore>
+<div class="help-heading"><h3{% if wrappers|length == 1 %} id="tool-help"{% endif %}>{{ 'Galaxy data manager help' if w.is_data_manager else 'Galaxy tool help' }}</h3>
+<a href="{{ w.source_url }}" target="_blank" rel="noopener noreferrer">View wrapper XML</a></div>
+{{ w.help_html }}
+</section>
+
+{% if w.citations %}
+<section class="inline-section" id="{{ w.anchor }}-citations">
+<h3>Citations</h3>
+<ul>{% for citation in w.citations %}
+{% set reference = citation_details.get(citation.text | lower) if citation.type == 'doi' else none %}
+<li>{% if reference %}<a href="#{{ reference.anchor | urlencode }}">{{ reference.title }}</a>
+{% elif citation.type == 'doi' %}<a href="https://doi.org/{{ citation.text | urlencode }}" target="_blank" rel="noopener noreferrer">{{ citation.text }}</a>
+{% else %}<pre>{{ citation.text }}</pre>{% endif %}</li>
+{% endfor %}</ul>
+</section>
+{% endif %}
+</details>

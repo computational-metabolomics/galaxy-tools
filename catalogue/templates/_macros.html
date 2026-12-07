@@ -1,0 +1,112 @@
+{# Shared UI macros: dependency badges and the logo strips. #}
+
+{% set filter_labels = {'single-tool': 'Single tools', 'suite': 'Tool suites', 'data-manager': 'Data managers'} %}
+
+{%- macro available_version(version) -%}
+{{ version }}{% if version is prerelease %} (pre-release){% endif %}
+{%- endmacro -%}
+
+{%- macro entry_kind(kind) -%}
+{%- set kind = 'tool' if kind == 'single-tool' else kind -%}
+<span class="entry-kind entry-kind--{{ kind }}">{{ {'tool': 'Tool', 'suite': 'Tool suite', 'data-manager': 'Data manager'}[kind] }}</span>
+{%- endmacro -%}
+
+{%- macro index_software(entry, is_manager, show_sources=true) -%}
+{%- set main = entry.main_dependency -%}
+{%- set packages = entry.tool_software if is_manager else ([main] if main and main.name != 'python' else []) -%}
+<td class="cell-dep">
+    {%- for package in packages %}
+    <div class="software-compatibility">
+        <span class="dep-name">{{ package.name }}</span>&nbsp;<span class="dep-ver">{{ package.version or '–' }}</span>
+        {% if show_sources %}{{ sources(package.sources) }}{% endif %}
+    </div>
+    {%- else %}
+    {% if is_manager %}{{ manager_software(entry.software_compatibility) }}{% else %}<span class="muted">—</span>{% endif %}
+    {%- endfor %}
+</td>
+<td class="cell-licence">
+    {%- for package in packages %}
+    <div>{% if packages|length > 1 %}{{ package.name }} {{ package.version or '–' }} · {% endif %}{{ package.license or '—' }}</div>
+    {%- else %}—{% endfor %}
+</td>
+{%- endmacro -%}
+
+{# Asset compatibility describes the consuming software, not the installer runtime. #}
+{%- macro manager_software(items) -%}
+{%- for item in items %}
+<div class="software-compatibility">
+    <span class="dep-name">{{ item.compatibility or 'Compatibility not specified' }}</span>
+    <span class="cell-desc">Data release <a href="{{ item.source_url }}" target="_blank" rel="noopener">{{ item.release }}</a></span>
+</div>
+{%- else %}
+<span class="muted">Compatibility not specified</span>
+{%- endfor %}
+{%- endmacro -%}
+
+{%- macro requirements_table(requirements, static_base='static', show_roles=false) -%}
+{%- if requirements -%}
+<div class="card">
+<table class="tools-table">
+<thead><tr><th scope="col">Package</th><th scope="col">{{ 'Version' if show_roles else 'Required version' }}</th><th scope="col">Available versions</th><th scope="col">Software licence</th></tr></thead>
+<tbody>
+{%- for r in requirements %}
+<tr>
+    <td class="cell-tool">{% if r.home is http_url %}<a href="{{ r.home }}" target="_blank" rel="noopener">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}
+    {% if show_roles %}<span class="cell-desc">{{ r.role }}</span>{% endif %}</td>
+    <td class="cell-version">{{ r.version or '—' }}</td>
+    <td class="cell-dep">{{ sources(r.sources, static_base) }}</td>
+    <td>{{ r.license or '—' }}</td>
+</tr>
+{%- endfor %}
+</tbody>
+</table>
+</div>
+{%- else -%}
+<p class="muted">None specified.</p>
+{%- endif -%}
+{%- endmacro -%}
+
+{# "Available from" chips for the main dependency: conda and upstream sources.
+   A source newer than the pinned version is marked with an up arrow. #}
+{%- macro sources(items, static_base='static') -%}
+{%- if items -%}
+<span class="src-chips">
+  {%- for s in items %}
+  {%- set icon = {'bioconda': 'bioconda.png', 'github': 'github.svg', 'pypi': 'pypi.svg'}.get(s.label | lower) %}
+  <a class="src-chip{% if s.newer %} src-chip--newer{% endif %}" href="{{ s.url }}" target="_blank" rel="noopener noreferrer"{% if s.newer %} title="Newer than the pinned version"{% endif %}>
+    <span class="src-chip__label">{% if icon %}<img class="src-chip__icon" src="{{ static_base }}/logos/{{ icon }}" width="14" height="14" alt="" aria-hidden="true">{% endif %}{{ s.label }}</span>{% if s.version %} <span class="src-chip__ver">{{ available_version(s.version) }}</span>{% endif %}{% if s.newer %} ↑{% endif %}
+  </a>
+  {%- endfor %}
+</span>
+{%- endif -%}
+{%- endmacro -%}
+
+{# Shields.io-style badge row (licence, institution, funders, Galaxy). #}
+{%- macro badge_row(badges, static_base) -%}
+{%- if badges -%}
+<div class="badgebar__inner">
+  {%- for b in badges %}
+  {%- set src = b.image if '://' in b.image else static_base ~ '/' ~ b.image %}
+  <a class="badge-link" href="{{ b.url }}" target="_blank" rel="noopener noreferrer">
+    <img src="{{ src }}" alt="{{ b.name }}" loading="lazy" onerror="this.parentElement.style.display='none'">
+  </a>
+  {%- endfor %}
+</div>
+{%- endif -%}
+{%- endmacro -%}
+
+{%- macro version_cell(version_tool, version_wrapper) -%}
+{{ version_tool or '–' }}{% if version_wrapper %}+{{ version_wrapper }}{% endif %}
+{%- endmacro -%}
+
+{%- macro shed_buttons(repositories, show_status=false) -%}
+{% set published = repositories | selectattr('status', 'equalto', 'published') | list %}
+{% set links = published | selectattr('kind', 'equalto', 'suite') | list or published %}
+{% if links %}
+<div class="shed-links">
+{% for repo in links %}<a class="shed-action" href="{{ repo.url }}" target="_blank" rel="noopener noreferrer" aria-label="View {{ repo.name }} in Tool Shed">{{ 'View in Tool Shed' if links|length == 1 else repo.name }} <span aria-hidden="true">↗</span></a>{% endfor %}
+</div>
+{% elif show_status %}
+<span class="shed-status">{% if repositories | selectattr('status', 'equalto', 'unknown') | list %}Tool Shed availability not checked{% else %}{{ 'Not listed in Tool Shed' if repositories else 'No Tool Shed repository configured' }}{% endif %}</span>
+{% endif %}
+{%- endmacro -%}

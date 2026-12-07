@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ name }} · Galaxy Tool Catalogue</title>
+<link rel="canonical" href="{{ canonical }}">
+<script>
+    const destination = new URL({{ destination | tojson }}, location.href);
+    const wrapper = {{ anchor | tojson }};
+    let fragment = "";
+    try { fragment = decodeURIComponent(location.hash.slice(1)); } catch { /* Use the wrapper link. */ }
+    const sections = new Map([["dependencies", wrapper + "-requirements"], ["tool-help", wrapper + "-help"],
+                              ["citations", wrapper + "-citations"]]);
+    destination.search = location.search;
+    destination.hash = encodeURIComponent(sections.get(fragment) ||
+        (fragment.startsWith("help-") ? wrapper + "-" + fragment : fragment || wrapper));
+    location.replace(destination.href);
+</script>
+<noscript><meta http-equiv="refresh" content="0;url={{ canonical }}"></noscript>
+</head>
+<body><p><a href="{{ canonical }}">{{ name }}</a></p></body>
+</html>
