@@ -1,0 +1,90 @@
+{% extends 'base.html' %}
+{% set home_url = '../index.html' %}
+{% set static_base = '../static' %}
+
+{% block page_title %}{{ title }} · Galaxy Tool Catalogue for {{ repo_name }}{% endblock %}
+
+{% block content %}
+<main class="content detail-content container" id="main-content" tabindex="-1">
+
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="{{ home_url }}">Catalogue</a> <span aria-hidden="true">/</span> <a href="{{ home_url }}?type={{ filter_type }}">{{ ui.filter_labels.get(filter_type, 'Tools') }}</a> <span aria-hidden="true">/</span> <span aria-current="page">{{ title }}</span></nav>
+<div class="detail-title">
+<h1>{{ title }}</h1>
+{{ ui.shed_buttons(toolshed_repositories) }}
+</div>
+<section class="entry-overview doc-section" aria-label="Overview" x-ignore>
+<div class="origin-heading"><h2>Overview</h2><a href="{{ readme_url }}" target="_blank" rel="noopener noreferrer">View README</a></div>
+{% if overview_html %}{{ overview_html }}{% elif description %}<p class="lead">{{ description }}</p>{% endif %}
+</section>
+
+{% if usage_html %}
+<section class="entry-usage doc-section" x-ignore>{{ usage_html }}</section>
+{% endif %}
+
+{% if wrappers %}
+<section class="doc-section entry-tools" id="galaxy-tools">
+{% if wrappers|length > 1 %}<span id="dependencies"></span><span id="suite-dependencies"></span>{% endif %}
+<div class="tool-list-heading" id="tool-shed">
+<h2{% if wrappers|length > 1 %} id="tool-help"{% endif %}>{{ 'Data managers' if kind == 'data-manager' else 'Galaxy tool(s)' }}</h2>
+{{ ui.shed_buttons(toolshed_repositories, show_status=true) }}
+</div>
+{% for w in wrappers %}{% include 'wrapper.html' %}{% endfor %}
+</section>
+{% else %}
+<section class="doc-section" id="galaxy-tool">
+<h2>Wrapper status</h2>
+<p class="muted">No wrapper included{% if main_dependency and main_dependency.sources %} — see the
+<a href="{{ main_dependency.sources[0].url }}" target="_blank" rel="noopener">upstream software source</a>{% endif %}.</p>
+</section>
+{% if main_dependency or kind == 'data-manager' %}
+<section class="doc-section entry-software" id="dependencies">
+<h2>Requirements</h2>
+{% if main_dependency %}
+<div class="detail-table-scroll" role="region" aria-label="Software versions and licences" tabindex="0">
+{{ ui.requirements_table(detail_software_rows([], main_dependency), static_base=static_base) }}
+</div>
+{% endif %}
+{% if kind == 'data-manager' %}
+<h3>Data compatibility</h3>
+{{ ui.manager_software(software_compatibility) }}
+{% endif %}
+</section>
+{% endif %}
+{% endif %}
+
+{% if reference_tables %}
+<section class="doc-section entry-reference-data" id="reference-data">
+{% for w in wrappers if w.tables %}<span id="reference-data-{{ w.anchor }}"></span>{% endfor %}
+<h2>{{ 'Supplied data tables' if kind == 'data-manager' else 'Reference data' }}</h2>
+<div class="card">
+<table class="tools-table">
+<thead><tr><th scope="col">Data table</th><th scope="col">{{ 'Consuming tools' if kind == 'data-manager' else 'Data managers' }}</th></tr></thead>
+<tbody>{% for table in reference_tables %}<tr><td>{{ table.name }}
+{% if table.members|length < wrappers|length %}<span class="cell-desc">{{ 'Supplied' if kind == 'data-manager' else 'Used' }} by {% for member in table.members %}<a href="../{{ member.url }}">{{ member.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}
+</td><td>
+{% for link in table.links %}<a href="../{{ link.page_url }}">{{ link.name }}</a>{% if not loop.last %}<br>{% endif %}
+{% else %}{{ 'No consuming wrapper in this repository yet.' if kind == 'data-manager' else 'No provider in this repository.' }}{% endfor %}
+</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+</section>
+{% endif %}
+
+<section id="README" class="doc-section" x-ignore>
+{{ readme_html }}
+</section>
+
+{% if asset_links %}
+<section class="doc-section" id="reference-assets">
+<h2>Model and reference data</h2>
+<p>Data releases, compatibility and licence terms are recorded separately from the manager wrapper version and its package requirements.</p>
+<ul>{% for link in asset_links %}<li><a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.name }}</a></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+</main>
+{% endblock %}
+
+{% block footer %}
+<p>Part of the <a href="{{ home_url }}">Galaxy Tool Catalogue</a> · Updated {{ now }}</p>
+{% endblock %}
