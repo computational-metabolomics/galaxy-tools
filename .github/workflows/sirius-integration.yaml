@@ -132,7 +132,7 @@ jobs:
         env:
           SIRIUS_EMAIL: ${{ secrets.SIRIUS_EMAIL }}
           SIRIUS_PASSWORD: ${{ secrets.SIRIUS_PASSWORD }}
-          GALAXY_REVISION: 094145bc809e0dcd8c6e7784d4ff44f8db9bfbcb # Galaxy 26.1.1
+          GALAXY_REVISION: 8da42246ba6db0343196ade701b8df45e4b10066 # Galaxy release_26.1, Mercurial 7.2.6
         run: |
           : "${SIRIUS_EMAIL:?Missing SIRIUS_EMAIL secret}"
           : "${SIRIUS_PASSWORD:?Missing SIRIUS_PASSWORD secret}"
