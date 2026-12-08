@@ -1,0 +1,199 @@
+name: SIRIUS integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/sirius_csifingerid/**'
+      - '.github/workflows/sirius-integration.yaml'
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Open PR number (leave both fields blank to test main)
+        type: string
+      reviewed_sha:
+        description: Full 40-character head commit ID reviewed for this PR
+        type: string
+  workflow_call:
+    inputs:
+      repositories:
+        description: Tool Shed repository directories selected for upload, one per line
+        required: true
+        type: string
+    secrets:
+      SIRIUS_EMAIL:
+        required: true
+      SIRIUS_PASSWORD:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate SIRIUS test definitions
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Lint the wrapper and its authenticated tests
+        if: hashFiles('tools/sirius_csifingerid/sirius_csifingerid.xml') != ''
+        working-directory: tools/sirius_csifingerid
+        run: |
+          python -m unittest discover -s tests
+          python -m pip install planemo==0.75.47
+          cp test-data/authenticated_tests.xml tests.xml
+          planemo lint --fail_level error sirius_csifingerid.xml
+          planemo workflow_lint --fail_level error test-data/resume-project.gxwf.yml
+
+  select:
+    name: Select the SIRIUS revision
+    if: >-
+      github.repository == 'computational-metabolomics/galaxy-tools' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      required: ${{ steps.revision.outputs.required }}
+      sha: ${{ steps.revision.outputs.sha }}
+    steps:
+      - name: Select main or verify the reviewed PR commit
+        id: revision
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          REVIEWED_SHA: ${{ inputs.reviewed_sha }}
+          REPOSITORIES: ${{ inputs.repositories }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]] && ! grep -Fxq 'tools/sirius_csifingerid' <<< "$REPOSITORIES"; then
+            echo 'required=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          sha=$GITHUB_SHA
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && ( -n "$PR_NUMBER" || -n "$REVIEWED_SHA" ) ]]; then
+            if ! [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$REVIEWED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              echo 'Supply both the PR number and the full reviewed commit ID.' >&2
+              exit 1
+            fi
+            current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+              --jq '[.state, .base.repo.full_name, .base.ref, .head.sha] | join(" ")')
+            if [[ "$current" != "open $GITHUB_REPOSITORY main $REVIEWED_SHA" ]]; then
+              echo 'The PR must be open against main at the reviewed commit.' >&2
+              exit 1
+            fi
+            sha=$REVIEWED_SHA
+          fi
+          echo "Selected commit: $sha" >> "$GITHUB_STEP_SUMMARY"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo 'required=true' >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Run authenticated Galaxy tests
+    needs: select
+    if: needs.select.outputs.required == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: tools/sirius_csifingerid
+    outputs:
+      tested_sha: ${{ steps.results.outputs.tested_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.select.outputs.sha }}
+          persist-credentials: false
+          sparse-checkout: /tools/sirius_csifingerid/
+          sparse-checkout-cone-mode: false
+      - name: Check the selected revision and test definitions
+        working-directory: .
+        env:
+          SELECTED_SHA: ${{ needs.select.outputs.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SELECTED_SHA"
+          test -f tools/sirius_csifingerid/test-data/authenticated_tests.xml
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Prepare the authenticated tests
+        run: |
+          python -m pip install planemo==0.75.47
+          cp test-data/authenticated_tests.xml tests.xml
+      - name: Run the wrapper and saved-project tests
+        shell: bash
+        env:
+          SIRIUS_EMAIL: ${{ secrets.SIRIUS_EMAIL }}
+          SIRIUS_PASSWORD: ${{ secrets.SIRIUS_PASSWORD }}
+          GALAXY_REVISION: 094145bc809e0dcd8c6e7784d4ff44f8db9bfbcb # Galaxy 26.1.1
+        run: |
+          : "${SIRIUS_EMAIL:?Missing SIRIUS_EMAIL secret}"
+          : "${SIRIUS_PASSWORD:?Missing SIRIUS_PASSWORD secret}"
+          credentials=$(mktemp)
+          trap 'rm -f "$credentials"' EXIT
+          export GALAXY_CONFIG_OVERRIDE_ENVIRONMENT_SETUP_FILE="$credentials"
+          printf 'export SIRIUS_EMAIL=%q\nexport SIRIUS_PASSWORD=%q\n' \
+            "$SIRIUS_EMAIL" "$SIRIUS_PASSWORD" > "$credentials"
+          unset SIRIUS_EMAIL SIRIUS_PASSWORD
+          # Planemo 0.75.47 collects workflow results before embedded tool tests.
+          planemo test --galaxy_root "$RUNNER_TEMP/galaxy" --no_cache_galaxy --galaxy_branch "$GALAXY_REVISION" \
+            --galaxy_python_version 3.12 --conda_auto_init --conda_auto_install --test_timeout 900 \
+            --test_output_json "$RUNNER_TEMP/sirius-results.json" --extra_tools sirius_csifingerid.xml \
+            test-data/resume-project.gxwf.yml sirius_csifingerid.xml
+      - name: Confirm every selected test passed
+        id: results
+        run: |
+          python - "$RUNNER_TEMP/sirius-results.json" <<'PY'
+          import json
+          import sys
+          import xml.etree.ElementTree as ET
+
+          import yaml
+
+          count = len(ET.parse("tests.xml").findall(".//test"))
+          with open("test-data/resume-project.gxwf-tests.yml") as stream:
+              workflow_cases = yaml.safe_load(stream)
+          if not count or not workflow_cases:
+              sys.exit("Both the SIRIUS wrapper and workflow need test cases.")
+          expected = {f"sirius_csifingerid-{i}" for i in range(count)}
+          expected.update(f"resume-project.gxwf.yml_{i}" for i in range(len(workflow_cases)))
+          with open(sys.argv[1]) as stream:
+              tests = json.load(stream)["tests"]
+          if len(tests) != len(expected) or {t["id"] for t in tests} != expected:
+              sys.exit("Planemo did not report all expected SIRIUS tests.")
+          if any(t["data"]["status"] != "success" for t in tests):
+              sys.exit("A SIRIUS test failed or was skipped.")
+          print(f"Passed all {len(tests)} SIRIUS tests.")
+          PY
+          echo "tested_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  release_result:
+    name: Verify the SIRIUS release check
+    needs: [select, test]
+    if: always() && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check the test result for this release
+        env:
+          SELECT_RESULT: ${{ needs.select.result }}
+          REQUIRED: ${{ needs.select.outputs.required }}
+          TEST_RESULT: ${{ needs.test.result }}
+          TESTED_SHA: ${{ needs.test.outputs.tested_sha }}
+        run: |
+          if [[ "$SELECT_RESULT" == success && "$REQUIRED" == false && "$TEST_RESULT" == skipped ]]; then
+            echo 'No SIRIUS repository in this upload.'
+          elif [[ "$SELECT_RESULT" == success && "$REQUIRED" == true && "$TEST_RESULT" == success &&
+                  -n "$TESTED_SHA" && "$TESTED_SHA" == "$GITHUB_SHA" ]]; then
+            echo "SIRIUS tests passed for $GITHUB_SHA."
+          else
+            echo 'SIRIUS release check is incomplete or failed for this commit.' >&2
+            exit 1
+          fi
