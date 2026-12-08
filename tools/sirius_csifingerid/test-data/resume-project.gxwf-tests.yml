@@ -1,0 +1,43 @@
+- doc: Save a formula-only project and identify structures from that project.
+  job:
+    spectra:
+      class: File
+      path: Laudanosine.mgf
+      filetype: mgf
+  outputs:
+    formula_summaries:
+      element_count: 1
+      element_tests:
+        formula_identifications:
+          asserts:
+            has_text:
+              text: C21H27NO4
+    continued_summaries:
+      element_count: 7
+      element_tests:
+        formula_identifications:
+          asserts:
+            has_text:
+              text: C21H27NO4
+        structure_identifications:
+          asserts:
+            has_text:
+              text: KGPAYJZAMGEDIQ
+        canopus_formula_summary:
+          asserts:
+            has_n_lines:
+              n: 2
+        canopus_formula_summary-2:
+          asserts:
+            has_n_lines:
+              n: 3
+            has_line_matching:
+              expression: '2\t[^\t]+\t(?:[^\t]*\t){16}[^\t]+\t.*'
+        canopus_structure_summary:
+          asserts:
+            has_n_lines:
+              n: 2
+    continued_project:
+      asserts:
+        has_size:
+          min: 4096

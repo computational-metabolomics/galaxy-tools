@@ -1,0 +1,32 @@
+<macros>
+    <token name="@TOOL_VERSION@">6.5.4</token>
+    <token name="@VERSION_SUFFIX@">0</token>
+    <token name="@PROFILE@">25.1</token>
+    <xml name="database_choices">
+        <option value="bio" selected="true">Biological databases (bio)</option>
+        <option value="pubchem">PubChem</option>
+        <option value="hmdb">HMDB</option>
+        <option value="chebi">ChEBI</option>
+        <option value="kegg">KEGG</option>
+        <option value="gnps">GNPS</option>
+        <option value="all">All databases</option>
+    </xml>
+    <xml name="requirements">
+        <requirements>
+            <requirement type="package" version="@TOOL_VERSION@">sirius-csifingerid</requirement>
+            <requirement type="package" version="3.12">python</requirement>
+            <credentials name="sirius_account" version="1.0" label="SIRIUS account" description="Required for all runs of this Galaxy tool, including formula-only runs.">
+                <variable name="sirius_email" inject_as_env="SIRIUS_EMAIL" optional="false" label="SIRIUS account email" description="The email address of your SIRIUS account. Use an account licensed for the selected analysis and accept the SIRIUS web-service terms before its first Galaxy run."/>
+                <secret name="password" inject_as_env="SIRIUS_PASSWORD" optional="false" label="SIRIUS account password" description="The password for that account. Stored through Galaxy's credentials system."/>
+            </credentials>
+            <yield/>
+        </requirements>
+    </xml>
+    <xml name="citations">
+        <citations>
+            <citation type="doi">10.1038/s41592-019-0344-8</citation>
+            <citation type="doi">10.1073/pnas.1509788112</citation>
+            <citation type="doi">10.1038/s41587-020-0740-8</citation>
+        </citations>
+    </xml>
+</macros>

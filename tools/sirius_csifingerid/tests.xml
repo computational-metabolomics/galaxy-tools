@@ -1,0 +1,14 @@
+<macros>
+    <xml name="sirius_tests">
+        <test expect_failure="true">
+            <param name="input" value="Laudanosine.mgf" ftype="mgf"/>
+            <param name="profile" value="orbitrap"/>
+            <conditional name="elucidation">
+                <param name="run_structures" value="false"/>
+            </conditional>
+            <assert_stderr>
+                <has_text text="Galaxy did not inject SIRIUS credentials"/>
+            </assert_stderr>
+        </test>
+    </xml>
+</macros>

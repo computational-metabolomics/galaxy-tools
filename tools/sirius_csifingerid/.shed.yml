@@ -1,0 +1,19 @@
+categories:
+- Metabolomics
+- Proteomics
+description: Molecular formula, structure and compound class annotation from MS/MS spectra
+long_description: |
+  SIRIUS ranks molecular formulas from isotope patterns and fragmentation trees,
+  with optional re-ranking by ZODIAC. CSI:FingerID predicts molecular fingerprints
+  and ranks structures in a database. COSMIC assesses confidence in the top hit,
+  CANOPUS predicts compound classes, and MSNovelist can generate structures de novo.
+
+  This Galaxy tool requires a licensed SIRIUS account for every run, including
+  formula-only annotation.
+name: sirius_csifingerid
+owner: computational-metabolomics
+homepage_url: https://v6.docs.sirius-ms.io/
+remote_repository_url: https://github.com/computational-metabolomics/galaxy-tools/tree/main/tools/sirius_csifingerid
+type: unrestricted
+exclude:
+- "**/*.pyc"
