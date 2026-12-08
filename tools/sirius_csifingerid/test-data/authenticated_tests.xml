@@ -1,0 +1,224 @@
+<macros>
+    <xml name="sirius_tests">
+        <test expect_num_outputs="2">
+            <param name="input" value="Laudanosine.mgf" ftype="mgf"/>
+            <conditional name="elucidation">
+                <param name="run_structures" value="true"/>
+                <param name="run_denovo" value="true"/>
+            </conditional>
+            <section name="output_opts">
+                <param name="save_project" value="true"/>
+            </section>
+            <output name="project" count="1">
+                <assert_contents>
+                    <has_size min="4096"/>
+                </assert_contents>
+            </output>
+            <output_collection name="summaries" type="list" count="5">
+                <element name="canopus_formula_summary">
+                    <assert_contents>
+                        <has_n_lines n="2"/>
+                        <has_text text="ClassyFire#most specific class"/>
+                        <!-- The 19th field is the most specific ClassyFire class in SIRIUS 6.5.4. -->
+                        <has_line_matching expression="1\tC21H27NO4\t(?:[^\t]*\t){16}[^\t]+\t.*"/>
+                    </assert_contents>
+                </element>
+                <element name="canopus_structure_summary">
+                    <assert_contents>
+                        <has_n_lines n="2"/>
+                        <has_line_matching expression="\d+\t[^\t]+\t(?:[^\t]*\t){16}[^\t]+\t.*"/>
+                    </assert_contents>
+                </element>
+                <element name="denovo_structure_identifications">
+                    <assert_contents>
+                        <has_n_lines n="2"/>
+                        <!-- A numeric MSNovelist ModelScore and a nonempty SMILES. -->
+                        <has_line_matching expression="1\t\d+\t[^\t]*\t-?\d+(?:\.\d+)?\t(?:[^\t]*\t){9}[^\t]+\t.*"/>
+                    </assert_contents>
+                </element>
+                <element name="formula_identifications">
+                    <assert_contents>
+                        <has_n_lines n="2"/>
+                        <has_line_matching expression="1\tC21H27NO4\t\[M \+ H\]\+\t.*"/>
+                    </assert_contents>
+                </element>
+                <element name="structure_identifications">
+                    <assert_contents>
+                        <has_n_lines n="2"/>
+                        <!-- Rank 1, a 2D InChIKey, InChI, name and nonempty SMILES. -->
+                        <has_line_matching expression="1\t.*\t[A-Z]{14}\tInChI=[^\t]+\t[^\t]*\t[^\t]+\t.*"/>
+                    </assert_contents>
+                </element>
+            </output_collection>
+        </test>
+        <test expect_num_outputs="1">
+            <param name="input" value="Challenge-001.ms" ftype="sirius.ms"/>
+            <param name="profile" value="qtof"/>
+            <section name="adducts">
+                <conditional name="mode">
+                    <param name="polarity" value="negative"/>
+                </conditional>
+            </section>
+            <conditional name="elucidation">
+                <param name="run_structures" value="false"/>
+            </conditional>
+            <output_collection name="summaries" type="list" count="1">
+                <element name="formula_identifications">
+                    <assert_contents>
+                        <has_n_lines n="2"/>
+                        <has_line_matching expression="1\tC10H9NO3S\t\[M - H\]-\t.*"/>
+                    </assert_contents>
+                </element>
+            </output_collection>
+        </test>
+        <test expect_num_outputs="1">
+            <param name="input" value="multi.mgf" ftype="mgf"/>
+            <section name="adducts">
+                <conditional name="mode">
+                    <param name="polarity" value="both"/>
+                </conditional>
+            </section>
+            <conditional name="elucidation">
+                <param name="run_structures" value="false"/>
+            </conditional>
+            <section name="output_opts">
+                <param name="top_k_summary" value="2"/>
+            </section>
+            <output_collection name="summaries" type="list" count="2">
+                <element name="formula_identifications">
+                    <assert_contents>
+                        <has_n_lines n="3"/>
+                        <has_line_matching expression="1\tC21H27NO4\t\[M \+ H\]\+\t.*\tlaudanosine\t.*"/>
+                        <has_line_matching expression="1\tC10H9NO3S\t\[M - H\]-\t.*\tcasmi_001\t.*"/>
+                    </assert_contents>
+                </element>
+                <element name="formula_identifications_top-2">
+                    <assert_contents>
+                        <has_n_lines n="5"/>
+                        <has_line_matching expression="1\tC21H27NO4\t\[M \+ H\]\+\t.*\tlaudanosine\t.*"/>
+                        <has_line_matching expression="2\t[^\t]+\t\[[^\t]+\]\+\t.*\tlaudanosine\t.*"/>
+                        <has_line_matching expression="1\tC10H9NO3S\t\[M - H\]-\t.*\tcasmi_001\t.*"/>
+                        <has_line_matching expression="2\t[^\t]+\t\[[^\t]+\]-\t.*\tcasmi_001\t.*"/>
+                    </assert_contents>
+                </element>
+            </output_collection>
+        </test>
+        <test expect_num_outputs="1">
+            <param name="input" value="Kaempferol.ms" ftype="sirius.ms"/>
+            <section name="formula">
+                <conditional name="source">
+                    <param name="mode" value="database"/>
+                    <param name="formula_database" value="hmdb,chebi"/>
+                </conditional>
+            </section>
+            <conditional name="library">
+                <param name="search" value="true"/>
+                <param name="reference" value="Kaempferol.ms" ftype="sirius.ms"/>
+            </conditional>
+            <conditional name="elucidation">
+                <param name="run_structures" value="false"/>
+            </conditional>
+            <output_collection name="summaries" type="list" count="2">
+                <element name="formula_identifications">
+                    <assert_contents>
+                        <has_n_lines n="2"/>
+                        <has_text text="C15H10O6"/>
+                    </assert_contents>
+                </element>
+                <element name="spectral_matches">
+                    <assert_contents>
+                        <has_n_lines n="2"/>
+                        <has_line_matching expression="1\t[^\t]+\tfalse\t(?:[^\t]*\t){4}1(?:\.0+)?\t[1-9]\d*\t.*\tKaempferol\t[^\t]*\tIYRMWMYZSQPJKC\t.*"/>
+                    </assert_contents>
+                </element>
+            </output_collection>
+        </test>
+        <test expect_num_outputs="1">
+            <param name="input" value="Challenge-184.ms" ftype="sirius.ms"/>
+            <conditional name="library">
+                <param name="search" value="true"/>
+                <param name="reference" value="SM874903.msp" ftype="msp"/>
+                <conditional name="analog">
+                    <param name="enabled" value="true"/>
+                </conditional>
+            </conditional>
+            <conditional name="elucidation">
+                <param name="run_structures" value="false"/>
+            </conditional>
+            <output_collection name="summaries" type="list" count="3">
+                <element name="formula_identifications">
+                    <assert_contents><has_n_lines n="2"/></assert_contents>
+                </element>
+                <element name="spectral_matches">
+                    <assert_contents><has_n_lines n="1"/></assert_contents>
+                </element>
+                <element name="spectral_matches_analog">
+                    <assert_contents>
+                        <has_n_lines n="2"/>
+                        <!-- Match the acetate reference with a high similarity and at least six shared peaks. -->
+                        <has_line_matching expression="1\t[^\t]+\ttrue\t(?:[^\t]*\t){4}(?:0\.[89]\d*|1(?:\.0+)?)\t(?:[6-9]|[1-9]\d+)\t.*\tMedroxyprogesteroneacetate\t[^\t]*\tPSGAAPLEWMOORI\t.*"/>
+                    </assert_contents>
+                </element>
+            </output_collection>
+        </test>
+        <test expect_num_outputs="1">
+            <param name="input" value="mspurity-mona.msp" ftype="msp"/>
+            <conditional name="elucidation">
+                <param name="run_structures" value="false"/>
+            </conditional>
+            <output_collection name="summaries" type="list" count="1">
+                <element name="formula_identifications">
+                    <assert_contents>
+                        <has_n_lines n="3"/>
+                        <!-- mappingFeatureId is column 22 in the SIRIUS 6.5.4 formula summary. -->
+                        <has_line_matching expression="1\t[^\t]+\t\[M \+ H\]\+\t(?:[^\t]*\t){18}11\t.*"/>
+                        <has_line_matching expression="1\t[^\t]+\t\[M \+ H\]\+\t(?:[^\t]*\t){18}29\t.*"/>
+                    </assert_contents>
+                </element>
+            </output_collection>
+        </test>
+        <test expect_failure="true">
+            <param name="input" value="Kaempferol.ms" ftype="sirius.ms"/>
+            <conditional name="library">
+                <param name="search" value="true"/>
+                <param name="reference" value="Laudanosine.mgf" ftype="mgf"/>
+            </conditional>
+            <assert_stderr>
+                <has_text text="SIRIUS could not open a library containing reference spectra"/>
+            </assert_stderr>
+        </test>
+        <test expect_num_outputs="1">
+            <param name="input" value="Bicuculline.ms" ftype="sirius.ms"/>
+            <section name="formula">
+                <param name="ignore_formula" value="true"/>
+                <conditional name="source">
+                    <param name="mode" value="list"/>
+                    <param name="formulas" value="C20H17NO6, C15H19N4O5S"/>
+                </conditional>
+            </section>
+            <conditional name="elucidation">
+                <param name="run_structures" value="false"/>
+            </conditional>
+            <section name="output_opts">
+                <param name="top_k_summary" value="3"/>
+                <param name="feature_quality_summary" value="true"/>
+            </section>
+            <output_collection name="summaries" type="list" count="3">
+                <element name="feature_quality">
+                    <assert_contents>
+                        <has_n_lines n="2"/>
+                        <has_text text="overallFeatureQuality"/>
+                        <has_text text="NOT_APPLICABLE"/>
+                    </assert_contents>
+                </element>
+                <element name="formula_identifications_top-3">
+                    <assert_contents>
+                        <has_n_lines n="3"/>
+                        <has_line_matching expression="1\tC20H17NO6\t.*"/>
+                        <has_line_matching expression="2\tC15H19N4O5S\t.*"/>
+                    </assert_contents>
+                </element>
+            </output_collection>
+        </test>
+    </xml>
+</macros>

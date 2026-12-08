@@ -1,0 +1,594 @@
+<tool id="sirius_csifingerid" name="SIRIUS CSI:FingerID" version="@TOOL_VERSION@+galaxy@VERSION_SUFFIX@" profile="@PROFILE@">
+    <description>molecular formula, structure and compound class annotation from MS/MS</description>
+    <macros>
+        <import>macros.xml</import>
+        <import>tests.xml</import>
+    </macros>
+    <expand macro="requirements"/>
+    <required_files>
+        <include path="sirius_runner.py"/>
+    </required_files>
+    <version_command>sirius --version</version_command>
+    <command detect_errors="exit_code"><![CDATA[
+mkdir -p summaries &&
+
+python '$__tool_directory__/sirius_runner.py'
+    --input '$input'
+    --input-ext '$input.ext'
+    --summary-dir summaries
+    --profile '$profile'
+    --ppm-max $ppm_max
+
+    $formula.ignore_formula
+#if str($formula.source.mode) == "list"
+    --formulas '$formula.source.formulas'
+#elif str($formula.source.mode) == "database"
+    --formula-database '$formula.source.formula_database'
+#end if
+    --candidates $formula.candidates
+    --candidates-per-ionization $formula.candidates_per_ionization
+    --bottom-up-search '$formula.bottom_up_search'
+    --elements-enforced '$formula.elements_enforced'
+    --elements-considered '$formula.elements_considered'
+    --elements-extended-organic '$formula.elements_extended_organic'
+    --no-isotope-filter '$formula.no_isotope_filter'
+    --no-isotope-score '$formula.no_isotope_score'
+    --no-recalibration '$formula.no_recalibration'
+    --elgordo '$formula.elgordo'
+    --tree-timeout $formula.tree_timeout
+    --compound-timeout $formula.compound_timeout
+#if str($formula.ppm_max_ms2).strip() != ""
+    --ppm-max-ms2 $formula.ppm_max_ms2
+#end if
+
+#if str($adducts.adducts_considered) not in ("", "None")
+    --adducts-considered '$adducts.adducts_considered'
+#end if
+#if str($adducts.adducts_enforced) not in ("", "None")
+    --adducts-enforced '$adducts.adducts_enforced'
+#end if
+#if str($adducts.mode.adducts_fallback) not in ("", "None")
+    --adducts-fallback '$adducts.mode.adducts_fallback'
+#end if
+#if str($adducts.custom.use_custom) == "yes"
+    --custom-adducts-file '$adducts.custom.custom_file'
+    --custom-adducts-target '$adducts.custom.custom_target'
+#end if
+
+#if str($library.search) == "true"
+    --spectral-library '$library.reference'
+    --library-ext '$library.reference.ext'
+    --ppm-max-precursor $library.ppm_max_precursor
+    --min-peaks $library.min_peaks
+    --min-similarity $library.min_similarity
+    --max-hits $library.max_hits
+    #if str($library.analog.enabled) == "true"
+        --analogue-search
+        --min-peaks-analogue $library.analog.min_peaks_analogue
+        --min-similarity-analogue $library.analog.min_similarity_analogue
+        --max-hits-analogue $library.analog.max_hits_analogue
+    #end if
+#end if
+
+    --run-zodiac '${str($zodiac.run_zodiac).lower()}'
+#if str($zodiac.run_zodiac) == "true"
+    --zodiac-iterations $zodiac.iterations
+    --zodiac-burn-in $zodiac.burn_in
+    --zodiac-candidates-300 $zodiac.candidates_300
+    --zodiac-candidates-800 $zodiac.candidates_800
+    --zodiac-ignore-quality '$zodiac.ignore_spectra_quality'
+#end if
+
+    --run-structures '${str($elucidation.run_structures).lower()}'
+#if str($elucidation.run_structures) == "true"
+    $elucidation.recompute
+    --database '$elucidation.database'
+    --expansive-search '$elucidation.expansive_search'
+    --run-denovo '${str($elucidation.run_denovo).lower()}'
+#end if
+
+    $output_opts.feature_quality_summary
+    --top-k-summary $output_opts.top_k_summary
+#if $output_opts.save_project and $__app__.datatypes_registry.get_datatype_by_extension("sirius") is None
+    && mv sirius_project.sirius sirius_project.binary
+#end if
+    ]]></command>
+    <inputs>
+        <param argument="--input" type="data" format="mgf,msp,sirius.ms,mzml,mzxml,binary" label="Spectra or saved SIRIUS project" help="Select a peak list (MGF, MSP, SIRIUS .ms), a centroided run (mzML, mzXML), or a saved .sirius project."/>
+        <param argument="--profile" type="select" label="Instrument profile" help="Choose the instrument used to acquire the spectra.">
+            <option value="orbitrap" selected="true">Orbitrap</option>
+            <option value="qtof">Q-TOF</option>
+        </param>
+        <param argument="--ppm-max" type="float" value="10.0" min="0.1" max="100.0" label="Maximum mass deviation (ppm)" help="Allowed mass error when assigning molecular formulas to precursor ions."/>
+        <section name="formula" title="Molecular formula computation" expanded="false">
+            <param argument="--ignore-formula" type="boolean" truevalue="--ignore-formula" falsevalue="" checked="false" label="Ignore molecular formula supplied in the input" help="Ignore a molecular formula recorded in an MGF, MSP or SIRIUS .ms peak list when generating formula candidates."/>
+            <conditional name="source">
+                <param name="mode" type="select" label="Source of formula candidates" help="Use the standard formula search, supply candidate formulas, or search one or more databases.">
+                    <option value="default" selected="true">Standard formula search</option>
+                    <option value="list">Supply candidate formulas</option>
+                    <option value="database">Search formula databases</option>
+                </param>
+                <when value="default"/>
+                <when value="list">
+                    <param argument="--formulas" type="text" label="Candidate molecular formulas" help="Enter neutral molecular formulas separated by commas, for example C21H27NO4,C21H24O4. The same list applies to each input feature.">
+                        <validator type="regex" message="Enter molecular formulas separated by commas, for example C21H27NO4,C21H24O4.">^([A-Z][a-z]?[0-9]*)+(, *([A-Z][a-z]?[0-9]*)+)*$</validator>
+                    </param>
+                </when>
+                <when value="database">
+                    <param name="formula_database" argument="--database" type="select" multiple="true" label="Formula databases" help="Search for formulas in the selected databases. This disables de novo and bottom-up formula generation.">
+                        <expand macro="database_choices"/>
+                    </param>
+                </when>
+            </conditional>
+            <param argument="--candidates" type="integer" value="10" min="1" max="100" label="Formula candidates to keep per feature" help="Number of precursor formula candidates retained. Each can correspond to several adducts."/>
+            <param argument="--elements-enforced" type="text" value="CHNOP" label="Enforced elements" help="Elements allowed for de novo formulas. Bracketed bounds limit counts, for example CHNOP[5]S[8]Cl[1-2]. Bottom-up database candidates are not restricted by this setting.">
+                <validator type="regex" message="Element symbols, digits, brackets and hyphens only">^[A-Za-z0-9\[\]-]*$</validator>
+                <sanitizer invalid_char="">
+                    <valid initial="string.ascii_letters,string.digits">
+                        <add value="["/>
+                        <add value="]"/>
+                        <add value="+"/>
+                        <add value="-"/>
+                        <add value=","/>
+                        <add value="."/>
+                    </valid>
+                </sanitizer>
+            </param>
+            <param argument="--elements-considered" type="text" value="S,Br,Cl,B,Se,Fe,Zn,Mg" label="Elements allowed by rare-element detection" help="Considered only where the isotope pattern gives evidence for them. Leave empty to use the SIRIUS default.">
+                <validator type="regex" message="Element symbols, commas and digits only">^[A-Za-z0-9,]*$</validator>
+            </param>
+            <param argument="--elements-extended-organic" type="boolean" truevalue="true" falsevalue="false" checked="false" label="Use the extended organic element set" help="Enforces CHNOPFI and detects SBBrClSeFeZnMg. Do NOT combine with de novo formula generation."/>
+            <param argument="--ppm-max-ms2" type="float" value="" min="0.1" max="100.0" optional="true" label="Maximum MS/MS mass deviation (ppm)" help="Allowed mass error for MS/MS fragments. Leave blank to use the precursor tolerance."/>
+            <param argument="--candidates-per-ionization" type="integer" value="1" min="1" max="50" label="Minimum candidates per ionisation" help="Forces at least this many results for each ionisation, even when they fall outside the top-ranked set."/>
+            <param argument="--bottom-up-search" type="select" label="Bottom-up formula search" help="Custom follows the profile settings. Bottom-up only replaces de novo computation for every compound. Disabled uses de novo generation with the selected element constraints, which can take longer.">
+                <option value="CUSTOM" selected="true">Custom: follow the instrument profile's own settings</option>
+                <option value="BOTTOM_UP_ONLY">Bottom-up only, replacing de novo</option>
+                <option value="DISABLED">Disabled: de novo enumeration only</option>
+            </param>
+            <param argument="--elgordo" type="boolean" truevalue="true" falsevalue="false" checked="true" label="Fix formula when a lipid class is detected (El Gordo)" help="Use the single molecular formula determined by El Gordo when it detects a lipid class. Enabled is the SIRIUS default."/>
+            <param argument="--no-isotope-filter" type="boolean" truevalue="true" falsevalue="false" checked="false" label="Disable the isotope pattern filter" help="By default formulas whose theoretical isotope pattern contradicts the measurement are discarded even when their MS/MS scores well."/>
+            <param argument="--no-isotope-score" type="boolean" truevalue="true" falsevalue="false" checked="false" label="Disable the isotope pattern score" help="Do not include the measured-versus-theoretical isotope-pattern score in formula scoring."/>
+            <param argument="--no-recalibration" type="boolean" truevalue="true" falsevalue="false" checked="false" label="Disable spectrum recalibration" help="Disable SIRIUS recalibration of the input spectra."/>
+            <param argument="--tree-timeout" type="integer" value="0" min="0" label="Fragmentation tree timeout (seconds)" help="0 means no limit."/>
+            <param argument="--compound-timeout" type="integer" value="300" min="0" label="Per-compound timeout (seconds)" help="0 means no limit."/>
+        </section>
+        <section name="adducts" title="Adducts" expanded="false">
+            <conditional name="mode">
+                <param name="polarity" type="select" label="Ion mode of your data" help="Filters the fallback adduct choices below. SIRIUS reads the measured polarity from the input spectra.">
+                    <option value="positive" selected="true">Positive</option>
+                    <option value="negative">Negative</option>
+                    <option value="both">Both / mixed</option>
+                </param>
+                <when value="positive">
+                    <param name="adducts_fallback" argument="--AdductSettings.fallback" type="select" multiple="true" optional="true" label="Fallback adducts" help="Used when SIRIUS cannot determine an adduct from the input or from MS1 evidence. Keep only adducts plausible for the acquisition.">
+                        <option value="[M+H]+" selected="true">[M+H]+</option>
+                        <option value="[M]+">[M]+</option>
+                        <option value="[M+K]+" selected="true">[M+K]+</option>
+                        <option value="[M+Na]+" selected="true">[M+Na]+</option>
+                        <option value="[M+H-H2O]+">[M+H-H2O]+</option>
+                        <option value="[M+H-H4O2]+">[M+H-H4O2]+</option>
+                        <option value="[M+NH3+H]+">[M+NH3+H]+</option>
+                        <option value="[M+NH4]+">[M+NH4]+</option>
+                        <option value="[M+H3O]+">[M+H3O]+</option>
+                        <option value="[M+FA+H]+">[M+FA+H]+</option>
+                        <option value="[M+ACN+H]+">[M+ACN+H]+</option>
+                        <option value="[M+2ACN+H]+">[M+2ACN+H]+</option>
+                        <option value="[M+MeOH+H]+">[M+MeOH+H]+</option>
+                        <option value="[M+IPA+H]+">[M+IPA+H]+</option>
+                        <option value="[M+ACN+Na]+">[M+ACN+Na]+</option>
+                        <option value="[M+DMSO+H]+">[M+DMSO+H]+</option>
+                        <option value="[M+Na2-H]+">[M+Na2-H]+</option>
+                        <option value="[M+2K-H]+">[M+2K-H]+</option>
+                        <option value="[2M+H]+">[2M+H]+</option>
+                        <option value="[2M+K]+">[2M+K]+</option>
+                        <option value="[2M+Na]+">[2M+Na]+</option>
+                        <sanitizer invalid_char="">
+                            <valid initial="string.ascii_letters,string.digits">
+                                <add value="["/>
+                                <add value="]"/>
+                                <add value="+"/>
+                                <add value="-"/>
+                                <add value=","/>
+                            </valid>
+                        </sanitizer>
+                    </param>
+                </when>
+                <when value="negative">
+                    <param name="adducts_fallback" argument="--AdductSettings.fallback" type="select" multiple="true" optional="true" label="Fallback adducts" help="Used when SIRIUS cannot determine an adduct from the input or from MS1 evidence. Keep only adducts plausible for the acquisition.">
+                        <option value="[M-H]-" selected="true">[M-H]-</option>
+                        <option value="[M]-">[M]-</option>
+                        <option value="[M+Cl]-">[M+Cl]-</option>
+                        <option value="[M+Br]-">[M+Br]-</option>
+                        <option value="[M-H2O-H]-">[M-H2O-H]-</option>
+                        <option value="[M+Na-2H]-">[M+Na-2H]-</option>
+                        <option value="[M+K-2H]-">[M+K-2H]-</option>
+                        <option value="[M+CH2O2-H]-">[M+CH2O2-H]-</option>
+                        <option value="[M+C2H4O2-H]-">[M+C2H4O2-H]-</option>
+                        <option value="[M+H2O-H]-">[M+H2O-H]-</option>
+                        <option value="[M-H3N-H]-">[M-H3N-H]-</option>
+                        <option value="[M-CO2-H]-">[M-CO2-H]-</option>
+                        <option value="[M-CH2O3-H]-">[M-CH2O3-H]-</option>
+                        <option value="[M-CH3-H]-">[M-CH3-H]-</option>
+                        <option value="[M+HAc-H]-">[M+HAc-H]-</option>
+                        <option value="[M+TFA-H]-">[M+TFA-H]-</option>
+                        <option value="[M+ACN-H]-">[M+ACN-H]-</option>
+                        <option value="[2M-H]-">[2M-H]-</option>
+                        <option value="[2M+Cl]-">[2M+Cl]-</option>
+                        <option value="[2M+Br]-">[2M+Br]-</option>
+                        <sanitizer invalid_char="">
+                            <valid initial="string.ascii_letters,string.digits">
+                                <add value="["/>
+                                <add value="]"/>
+                                <add value="+"/>
+                                <add value="-"/>
+                                <add value=","/>
+                            </valid>
+                        </sanitizer>
+                    </param>
+                </when>
+                <when value="both">
+                    <param name="adducts_fallback" argument="--AdductSettings.fallback" type="select" multiple="true" optional="true" label="Fallback adducts" help="Used when SIRIUS cannot determine an adduct from the input or from MS1 evidence. Keep only adducts plausible for the acquisition.">
+                        <option value="[M+H]+" selected="true">[M+H]+</option>
+                        <option value="[M]+">[M]+</option>
+                        <option value="[M+K]+" selected="true">[M+K]+</option>
+                        <option value="[M+Na]+" selected="true">[M+Na]+</option>
+                        <option value="[M+H-H2O]+">[M+H-H2O]+</option>
+                        <option value="[M+H-H4O2]+">[M+H-H4O2]+</option>
+                        <option value="[M+NH3+H]+">[M+NH3+H]+</option>
+                        <option value="[M+NH4]+">[M+NH4]+</option>
+                        <option value="[M+H3O]+">[M+H3O]+</option>
+                        <option value="[M+FA+H]+">[M+FA+H]+</option>
+                        <option value="[M+ACN+H]+">[M+ACN+H]+</option>
+                        <option value="[M+2ACN+H]+">[M+2ACN+H]+</option>
+                        <option value="[M+MeOH+H]+">[M+MeOH+H]+</option>
+                        <option value="[M+IPA+H]+">[M+IPA+H]+</option>
+                        <option value="[M+ACN+Na]+">[M+ACN+Na]+</option>
+                        <option value="[M+DMSO+H]+">[M+DMSO+H]+</option>
+                        <option value="[M+Na2-H]+">[M+Na2-H]+</option>
+                        <option value="[M+2K-H]+">[M+2K-H]+</option>
+                        <option value="[2M+H]+">[2M+H]+</option>
+                        <option value="[2M+K]+">[2M+K]+</option>
+                        <option value="[2M+Na]+">[2M+Na]+</option>
+                        <option value="[M-H]-" selected="true">[M-H]-</option>
+                        <option value="[M]-">[M]-</option>
+                        <option value="[M+Cl]-">[M+Cl]-</option>
+                        <option value="[M+Br]-">[M+Br]-</option>
+                        <option value="[M-H2O-H]-">[M-H2O-H]-</option>
+                        <option value="[M+Na-2H]-">[M+Na-2H]-</option>
+                        <option value="[M+K-2H]-">[M+K-2H]-</option>
+                        <option value="[M+CH2O2-H]-">[M+CH2O2-H]-</option>
+                        <option value="[M+C2H4O2-H]-">[M+C2H4O2-H]-</option>
+                        <option value="[M+H2O-H]-">[M+H2O-H]-</option>
+                        <option value="[M-H3N-H]-">[M-H3N-H]-</option>
+                        <option value="[M-CO2-H]-">[M-CO2-H]-</option>
+                        <option value="[M-CH2O3-H]-">[M-CH2O3-H]-</option>
+                        <option value="[M-CH3-H]-">[M-CH3-H]-</option>
+                        <option value="[M+HAc-H]-">[M+HAc-H]-</option>
+                        <option value="[M+TFA-H]-">[M+TFA-H]-</option>
+                        <option value="[M+ACN-H]-">[M+ACN-H]-</option>
+                        <option value="[2M-H]-">[2M-H]-</option>
+                        <option value="[2M+Cl]-">[2M+Cl]-</option>
+                        <option value="[2M+Br]-">[2M+Br]-</option>
+                        <sanitizer invalid_char="">
+                            <valid initial="string.ascii_letters,string.digits">
+                                <add value="["/>
+                                <add value="]"/>
+                                <add value="+"/>
+                                <add value="-"/>
+                                <add value=","/>
+                            </valid>
+                        </sanitizer>
+                    </param>
+                </when>
+            </conditional>
+            <param argument="--adducts-considered" type="select" multiple="true" optional="true" label="Adducts considered (detectable)" help="Adducts considered when the MS1 data provides evidence for them. Defaults follow SIRIUS.">
+                <option value="[M+H]+" selected="true">[M+H]+</option>
+                <option value="[M]+">[M]+</option>
+                <option value="[M+K]+" selected="true">[M+K]+</option>
+                <option value="[M+Na]+" selected="true">[M+Na]+</option>
+                <option value="[M+H-H2O]+" selected="true">[M+H-H2O]+</option>
+                <option value="[M+H-H4O2]+" selected="true">[M+H-H4O2]+</option>
+                <option value="[M+NH3+H]+" selected="true">[M+NH3+H]+</option>
+                <option value="[M+NH4]+">[M+NH4]+</option>
+                <option value="[M+H3O]+">[M+H3O]+</option>
+                <option value="[M+FA+H]+" selected="true">[M+FA+H]+</option>
+                <option value="[M+ACN+H]+" selected="true">[M+ACN+H]+</option>
+                <option value="[M+2ACN+H]+">[M+2ACN+H]+</option>
+                <option value="[M+MeOH+H]+">[M+MeOH+H]+</option>
+                <option value="[M+IPA+H]+">[M+IPA+H]+</option>
+                <option value="[M+ACN+Na]+">[M+ACN+Na]+</option>
+                <option value="[M+DMSO+H]+">[M+DMSO+H]+</option>
+                <option value="[M+Na2-H]+">[M+Na2-H]+</option>
+                <option value="[M+2K-H]+">[M+2K-H]+</option>
+                <option value="[2M+H]+" selected="true">[2M+H]+</option>
+                <option value="[2M+K]+" selected="true">[2M+K]+</option>
+                <option value="[2M+Na]+" selected="true">[2M+Na]+</option>
+                <option value="[M-H]-" selected="true">[M-H]-</option>
+                <option value="[M]-">[M]-</option>
+                <option value="[M+Cl]-" selected="true">[M+Cl]-</option>
+                <option value="[M+Br]-" selected="true">[M+Br]-</option>
+                <option value="[M-H2O-H]-" selected="true">[M-H2O-H]-</option>
+                <option value="[M+Na-2H]-" selected="true">[M+Na-2H]-</option>
+                <option value="[M+K-2H]-">[M+K-2H]-</option>
+                <option value="[M+CH2O2-H]-" selected="true">[M+CH2O2-H]-</option>
+                <option value="[M+C2H4O2-H]-" selected="true">[M+C2H4O2-H]-</option>
+                <option value="[M+H2O-H]-" selected="true">[M+H2O-H]-</option>
+                <option value="[M-H3N-H]-" selected="true">[M-H3N-H]-</option>
+                <option value="[M-CO2-H]-" selected="true">[M-CO2-H]-</option>
+                <option value="[M-CH2O3-H]-" selected="true">[M-CH2O3-H]-</option>
+                <option value="[M-CH3-H]-" selected="true">[M-CH3-H]-</option>
+                <option value="[M+HAc-H]-">[M+HAc-H]-</option>
+                <option value="[M+TFA-H]-">[M+TFA-H]-</option>
+                <option value="[M+ACN-H]-">[M+ACN-H]-</option>
+                <option value="[2M-H]-" selected="true">[2M-H]-</option>
+                <option value="[2M+Cl]-" selected="true">[2M+Cl]-</option>
+                <option value="[2M+Br]-" selected="true">[2M+Br]-</option>
+                <sanitizer invalid_char="">
+                    <valid initial="string.ascii_letters,string.digits">
+                        <add value="["/>
+                        <add value="]"/>
+                        <add value="+"/>
+                        <add value="-"/>
+                        <add value=","/>
+                    </valid>
+                </sanitizer>
+            </param>
+            <param argument="--adducts-enforced" type="select" multiple="true" optional="true" label="Adducts always considered (enforced)" help="Adducts used regardless of MS1 evidence. None are enforced by default.">
+                <option value="[M+H]+">[M+H]+</option>
+                <option value="[M]+">[M]+</option>
+                <option value="[M+K]+">[M+K]+</option>
+                <option value="[M+Na]+">[M+Na]+</option>
+                <option value="[M+H-H2O]+">[M+H-H2O]+</option>
+                <option value="[M+H-H4O2]+">[M+H-H4O2]+</option>
+                <option value="[M+NH3+H]+">[M+NH3+H]+</option>
+                <option value="[M+NH4]+">[M+NH4]+</option>
+                <option value="[M+H3O]+">[M+H3O]+</option>
+                <option value="[M+FA+H]+">[M+FA+H]+</option>
+                <option value="[M+ACN+H]+">[M+ACN+H]+</option>
+                <option value="[M+2ACN+H]+">[M+2ACN+H]+</option>
+                <option value="[M+MeOH+H]+">[M+MeOH+H]+</option>
+                <option value="[M+IPA+H]+">[M+IPA+H]+</option>
+                <option value="[M+ACN+Na]+">[M+ACN+Na]+</option>
+                <option value="[M+DMSO+H]+">[M+DMSO+H]+</option>
+                <option value="[M+Na2-H]+">[M+Na2-H]+</option>
+                <option value="[M+2K-H]+">[M+2K-H]+</option>
+                <option value="[2M+H]+">[2M+H]+</option>
+                <option value="[2M+K]+">[2M+K]+</option>
+                <option value="[2M+Na]+">[2M+Na]+</option>
+                <option value="[M-H]-">[M-H]-</option>
+                <option value="[M]-">[M]-</option>
+                <option value="[M+Cl]-">[M+Cl]-</option>
+                <option value="[M+Br]-">[M+Br]-</option>
+                <option value="[M-H2O-H]-">[M-H2O-H]-</option>
+                <option value="[M+Na-2H]-">[M+Na-2H]-</option>
+                <option value="[M+K-2H]-">[M+K-2H]-</option>
+                <option value="[M+CH2O2-H]-">[M+CH2O2-H]-</option>
+                <option value="[M+C2H4O2-H]-">[M+C2H4O2-H]-</option>
+                <option value="[M+H2O-H]-">[M+H2O-H]-</option>
+                <option value="[M-H3N-H]-">[M-H3N-H]-</option>
+                <option value="[M-CO2-H]-">[M-CO2-H]-</option>
+                <option value="[M-CH2O3-H]-">[M-CH2O3-H]-</option>
+                <option value="[M-CH3-H]-">[M-CH3-H]-</option>
+                <option value="[M+HAc-H]-">[M+HAc-H]-</option>
+                <option value="[M+TFA-H]-">[M+TFA-H]-</option>
+                <option value="[M+ACN-H]-">[M+ACN-H]-</option>
+                <option value="[2M-H]-">[2M-H]-</option>
+                <option value="[2M+Cl]-">[2M+Cl]-</option>
+                <option value="[2M+Br]-">[2M+Br]-</option>
+                <sanitizer invalid_char="">
+                    <valid initial="string.ascii_letters,string.digits">
+                        <add value="["/>
+                        <add value="]"/>
+                        <add value="+"/>
+                        <add value="-"/>
+                        <add value=","/>
+                    </valid>
+                </sanitizer>
+            </param>
+            <conditional name="custom">
+                <param name="use_custom" type="select" label="Add adducts from a dataset" help="For adducts not in the list above. Supply a dataset with one adduct per line in SIRIUS notation, e.g. [M+CH3COO]-. Blank lines and lines starting with # are ignored.">
+                    <option value="no" selected="true">No</option>
+                    <option value="yes">Yes, read additional adducts from a dataset</option>
+                </param>
+                <when value="no"/>
+                <when value="yes">
+                    <param name="custom_file" type="data" format="txt,tabular" label="Adduct list" help="One adduct per line. Use brackets and a trailing charge, for example [M+H]+. The wrapper checks this notation; SIRIUS must also recognise the adduct."/>
+                    <param name="custom_target" type="select" label="Add these to" help="Which of the three lists above to extend.">
+                        <option value="fallback" selected="true">Fallback adducts</option>
+                        <option value="considered">Adducts considered (detectable)</option>
+                        <option value="enforced">Adducts always considered (enforced)</option>
+                    </param>
+                </when>
+            </conditional>
+        </section>
+        <conditional name="library">
+            <param name="search" type="select" label="Search a spectral library" help="Match MS/MS spectra from a peak list, a centroided run or a saved project against a reference library.">
+                <option value="false" selected="true">No</option>
+                <option value="true">Yes</option>
+            </param>
+            <when value="false"/>
+            <when value="true">
+                <param name="reference" type="data" format="sirius.ms,mgf,msp,binary" label="Reference spectral library" help="Select a SIRIUS .siriusdb uploaded as binary, or annotated reference spectra in .ms, MGF or MSP format. For MSP, select the msp datatype on upload. Each reference needs a precursor m/z, an adduct and a structure (SMILES or InChI)."/>
+                <param argument="--ppm-max-precursor" type="float" value="20" min="0" label="Precursor mass tolerance for identity matches (ppm)"/>
+                <param argument="--min-peaks" type="integer" value="3" min="1" label="Minimum shared peaks for identity matches"/>
+                <param argument="--min-similarity" type="float" value="0.5" min="0" max="1" label="Minimum similarity for identity matches"/>
+                <param argument="--max-hits" type="integer" value="50" min="1" label="Maximum identity hits per query"/>
+                <conditional name="analog">
+                    <param name="enabled" argument="--analogue-search" type="select" label="Also search for analogs" help="Look for similar fragmentation at different precursor masses.">
+                        <option value="false" selected="true">No</option>
+                        <option value="true">Yes</option>
+                    </param>
+                    <when value="false"/>
+                    <when value="true">
+                        <param argument="--min-peaks-analogue" type="integer" value="6" min="1" label="Minimum shared peaks for analog matches"/>
+                        <param argument="--min-similarity-analogue" type="float" value="0.33" min="0" max="1" label="Minimum similarity for analog matches"/>
+                        <param argument="--max-hits-analogue" type="integer" value="50" min="1" label="Maximum analog hits per query"/>
+                    </when>
+                </conditional>
+            </when>
+        </conditional>
+        <conditional name="zodiac">
+            <param name="run_zodiac" type="select" label="Re-rank formulas across the dataset with ZODIAC" help="ZODIAC uses relationships between features and is intended for sufficiently large, related datasets. Its Gibbs sampling can make borderline results vary between runs.">
+                <option value="false" selected="true">No: per-feature SIRIUS ranking</option>
+                <option value="true">Yes: re-rank across the dataset</option>
+            </param>
+            <when value="true">
+                <param argument="--iterations" type="integer" value="20000" min="100" label="Gibbs sampling iterations" help="Summed across all Markov chains."/>
+                <param argument="--burn-in" type="integer" value="2000" min="0" label="Burn-in epochs" help="Number of initial Gibbs-sampling epochs treated as the burn-in period. The SIRIUS default is 2000."/>
+                <param name="candidates_300" argument="--considered-candidates-at-300" type="integer" value="10" min="1" label="Candidates considered below m/z 300" help="Maximum number of SIRIUS formula candidates that ZODIAC considers per compound below m/z 300. The native default is 10."/>
+                <param name="candidates_800" argument="--considered-candidates-at-800" type="integer" value="50" min="1" label="Candidates considered above m/z 800" help="Maximum number of SIRIUS formula candidates that ZODIAC considers per compound above m/z 800. The native default is 50."/>
+                <param argument="--ignore-spectra-quality" type="boolean" truevalue="true" falsevalue="false" checked="false" label="Ignore spectrum quality" help="By default ZODIAC runs in two passes, good-quality features first, then the rest."/>
+            </when>
+            <when value="false"/>
+        </conditional>
+        <conditional name="elucidation">
+            <param name="run_structures" type="select" label="Run structure and compound class prediction" help="Skipping prediction reduces runtime and web-service calls. Formula-only runs also require a SIRIUS account. Spectral library search is controlled separately.">
+                <option value="true" selected="true">Yes: predict fingerprints, classes and structures</option>
+                <option value="false">No: skip structure and class prediction</option>
+            </param>
+            <when value="true">
+                <param argument="--database" type="select" label="Structure database" help="Candidate structures are retrieved from this database.">
+                    <expand macro="database_choices"/>
+                </param>
+                <param argument="--recompute" type="boolean" truevalue="--recompute" falsevalue="" checked="false" label="Repeat the structure database search on a saved project" help="Replace existing CSI:FingerID hits in the project copy with results from the selected structure database."/>
+                <param name="run_denovo" type="boolean" truevalue="true" falsevalue="false" checked="false" label="Also generate structures de novo (MSNovelist)" help="Generates structure candidates de novo and scores them against the predicted molecular fingerprint. This adds web-service calls and runtime."/>
+                <param name="expansive_search" argument="--exp" type="select" label="Expansive search" help="Off limits the search to the selected database. Exact and Approximate choose the confidence score SIRIUS uses to decide whether to expand the search to PubChem.">
+                    <option value="OFF" selected="true">Off</option>
+                    <option value="EXACT">Exact-mode confidence</option>
+                    <option value="APPROXIMATE">Approximate-mode confidence</option>
+                </param>
+            </when>
+            <when value="false"/>
+        </conditional>
+        <section name="output_opts" title="Output" expanded="false">
+            <param name="save_project" type="boolean" checked="false" label="Save SIRIUS project" help="Add the .sirius project to your history alongside the TSV summaries. Reopen it here or in SIRIUS Desktop."/>
+            <param argument="--feature-quality-summary" type="boolean" truevalue="--feature-quality-summary" falsevalue="" checked="false" label="Include feature quality summary" help="Write one row per feature with the available SIRIUS quality assessments. Peak lists can report NOT_APPLICABLE."/>
+            <param argument="--top-k-summary" type="integer" value="0" min="0" max="100" label="Also write the top k hits per feature" help="Use 0 or 1 for the default top-hit summaries. Values from 2 to 100 also produce top-k tables with up to that many hits per feature."/>
+        </section>
+    </inputs>
+    <outputs>
+        <collection name="summaries" type="list" label="${tool.name} on ${on_string}: native summary files">
+            <discover_datasets pattern="(?P&lt;name&gt;.+)\.tsv" format="tabular" directory="summaries"/>
+        </collection>
+        <data name="project" format="binary" label="SIRIUS on ${on_string}">
+            <filter>output_opts['save_project']</filter>
+            <discover_datasets pattern="^sirius_(?P&lt;designation&gt;project)\.(?P&lt;ext&gt;sirius|binary)$" assign_primary_output="true"/>
+        </data>
+    </outputs>
+    <tests>
+        <expand macro="sirius_tests"/>
+    </tests>
+    <help format="markdown"><![CDATA[
+SIRIUS ranks molecular formulas for small molecules using isotope patterns and
+fragmentation trees. Enable **ZODIAC** to re-rank formulas across related features.
+
+With structure and compound class prediction enabled, **CSI:FingerID** predicts a
+molecular fingerprint and **CANOPUS** predicts compound classes. CSI:FingerID uses
+the fingerprint to rank structures in the selected database. **COSMIC** assesses
+confidence in the top database hit. Enable **MSNovelist** to also generate candidate
+structures de novo from the fingerprint. [SIRIUS workflows](https://v6.docs.sirius-ms.io/methods-background/#workflows)
+
+-----
+
+**SIRIUS account**
+
+This Galaxy tool requires a licensed SIRIUS account for every run, including
+formula-only annotation.
+
+Open **Provide credentials** on this form and create a *SIRIUS account* group.
+Choose **Use this group**, then **Save Group Selection** to apply it to this
+tool version.
+
+Before your first run, accept the SIRIUS web-service terms by signing in to the
+SIRIUS desktop application or running `sirius login --user <email> -p` in a terminal.
+
+-----
+
+### **Inputs**
+
+* **MGF peak lists** are analysed directly. Supply the precursor *m/z* (`PEPMASS`),
+  charge (for example, `CHARGE=1+` or `CHARGE=1-`) and MS/MS peaks. Set
+  `FEATURE_ID` to a unique identifier per feature. Reuse that ID for MS1 and
+  MS/MS spectra of the same feature.
+* **MSP peak lists** can be annotated directly. Upload as `msp`. Include
+  precursor *m/z*, the measured ion mode or adduct, and MS/MS peaks.
+  Use an MSP export with a `Num Peaks:` field before the peak list.
+* **SIRIUS .ms peak lists** use Galaxy datatype `sirius.ms`. If it is missing
+  from the upload menu, upload the file and open **Edit Attributes → Datatypes →
+  Assign Datatype** on the history dataset. Select `sirius.ms` and save. Include the
+  precursor mass, charge or ionization, and at least one MS/MS peak list.
+  SIRIUS uses a supplied `>formula` as a candidate constraint. Select
+  **Ignore molecular formula supplied in the input** to infer it from the spectra.
+* **Centroided mzML or mzXML runs** are feature-aligned before formula
+  computation.
+* **SIRIUS projects** (`.sirius`) must contain at least one feature annotated
+  with a molecular formula. SIRIUS works on a copy and reuses the saved molecular
+  formulas and fragmentation trees. Select a project from your history or upload
+  it using **Auto-detect** (binary) or the `sirius` datatype if available.
+  [SIRIUS project workflows](https://v6.docs.sirius-ms.io/cli/#basic-principles)
+
+**Adducts**
+
+Use SIRIUS notation, for example `[M+H]+`, `[M+Na]+` or `[M-H]-`. Choose
+positive, negative or mixed polarity to see the matching fallback choices.
+This selector does not change the polarity recorded in the spectra.
+
+**Spectral library search**
+
+Compare your MS/MS spectra with annotated reference spectra. Identity matches
+require precursor masses within the selected tolerance. Enable **Also search for
+analogs** to find similar fragmentation at different precursor masses.
+[SIRIUS spectral library matching](https://v6.docs.sirius-ms.io/methods-background/#spectral-library-search)
+
+-----
+
+### **Outputs**
+
+The Galaxy collection contains native SIRIUS TSV summaries for the analyses
+you enabled. Galaxy displays each filename without its `.tsv` suffix.
+
+| Collection element | Contents |
+| --- | --- |
+| `formula_identifications` | Top molecular formula per feature, ranked by SIRIUS or by ZODIAC when enabled. |
+| `structure_identifications` | Top CSI:FingerID database structure, with COSMIC scores in `ConfidenceScoreExact` and `ConfidenceScoreApproximate`. Its formula can differ from the top-ranked formula. |
+| `canopus_formula_summary` | CANOPUS classes for the top-ranked molecular formula. |
+| `canopus_structure_summary` | CANOPUS classes for the formula associated with the top-ranked structure. |
+| `denovo_structure_identifications` | Top structure generated by MSNovelist when de novo structure generation is enabled. |
+| `spectral_matches` | Top identity match per feature, with the reference name, similarity score and number of shared peaks. |
+| `feature_quality` | Optional quality assessments for each feature. Peak-list imports can report `NOT_APPLICABLE` with blank individual assessments. |
+| `spectral_matches_analog` | Top different-precursor-mass match per feature when analog search is enabled. |
+
+A header-only table means that analysis returned no hits.
+
+Select **Save SIRIUS project** to keep the complete project as a separate history
+dataset alongside the TSV summaries. Use its **Download** button to open it in SIRIUS Desktop.
+If Galaxy downloads it with a `.binary` extension, rename it to `.sirius`.
+
+**Feature identifiers**
+
+Use `mappingFeatureId` to join the summary tables for the same features. Row order can change.
+To match results to your own feature IDs, supply a unique `FEATURE_ID` (MGF),
+`PEAKID` (MSP) or `>feature_id` (SIRIUS `.ms`). SIRIUS generates an ID when
+no usable ID is supplied. For centroided mzML and mzXML runs, SIRIUS assigns
+IDs during feature detection and alignment.
+
+[SIRIUS summary file and column definitions](https://v6.docs.sirius-ms.io/io/)
+
+-----
+
+## **Changelog**
+
+**6.5.4+galaxy0:**
+
+- First version of this Galaxy wrapper for SIRIUS 6.
+
+**SIRIUS 4:**
+
+- [SIRIUS 4 wrapper changelog](https://github.com/computational-metabolomics/sirius-csifingerid-galaxy#changes)
+    ]]></help>
+    <expand macro="citations"/>
+    <creator>
+        <person givenName="Ralf J. M." familyName="Weber" identifier="https://orcid.org/0000-0002-8796-4771"/>
+        <person givenName="Neil" familyName="Butcher" identifier="https://orcid.org/0009-0009-7140-4129"/>
+    </creator>
+</tool>

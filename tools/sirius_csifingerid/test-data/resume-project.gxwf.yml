@@ -1,0 +1,31 @@
+class: GalaxyWorkflow
+label: Continue a SIRIUS formula project
+inputs:
+  spectra: data
+steps:
+  formulas:
+    tool_id: sirius_csifingerid
+    tool_version: 6.5.4+galaxy0
+    in:
+      input: spectra
+    state:
+      elucidation:
+        run_structures: 'false'
+      output_opts:
+        save_project: true
+  structures:
+    tool_id: sirius_csifingerid
+    tool_version: 6.5.4+galaxy0
+    in:
+      input: formulas/project
+    state:
+      output_opts:
+        save_project: true
+        top_k_summary: 2
+outputs:
+  formula_summaries:
+    outputSource: formulas/summaries
+  continued_summaries:
+    outputSource: structures/summaries
+  continued_project:
+    outputSource: structures/project
