@@ -84,6 +84,8 @@ the two uploads independently.
   Test Tool Shed and then the Main Tool Shed after lint and tests pass. Every data manager
   release with a `mirror` entry must already be published on Hugging Face. The Main Tool Shed
   upload also runs if the Test Tool Shed upload fails. CI reports the result on the merged pull request.
+  If the upload includes SIRIUS, the authenticated Galaxy tests must pass on the merged commit
+  before either Shed receives any tool in that upload. Other uploads skip the SIRIUS tests.
 - When `ENABLE_HF_PUBLISHING=true`, CI publishes data manager releases that have a `mirror`
   entry. See [reference data on Hugging Face](../CONTRIBUTING.md#reference-data-on-hugging-face).
 - **Catalogue:** the catalogue on GitHub Pages is rebuilt and published, with a screenshot for

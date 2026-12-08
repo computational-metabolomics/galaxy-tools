@@ -443,10 +443,27 @@ jobs:
           exit 1
         fi
 
+  sirius_release_check:
+    name: Check SIRIUS before publishing
+    needs: setup
+    if: >-
+      github.repository == 'computational-metabolomics/galaxy-tools' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/sirius-integration.yaml
+    with:
+      repositories: ${{ needs.setup.outputs.repository-list }}
+    permissions:
+      contents: read
+      pull-requests: read
+    secrets:
+      SIRIUS_EMAIL: ${{ secrets.SIRIUS_EMAIL }}
+      SIRIUS_PASSWORD: ${{ secrets.SIRIUS_PASSWORD }}
+
   # Publish only when ENABLE_TOOLSHED_PUBLISHING is 'true'; keep IUC's Test/Main Tool Shed upload order.
   deploy:
     name: Deploy
-    needs: [setup, lint, combine_outputs]
+    needs: [setup, lint, combine_outputs, sirius_release_check]
     if: >-
       vars.ENABLE_TOOLSHED_PUBLISHING == 'true' &&
       github.event_name == 'push' &&
