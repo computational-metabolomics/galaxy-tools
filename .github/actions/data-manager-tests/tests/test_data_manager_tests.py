@@ -377,7 +377,20 @@ class DataManagerTests(unittest.TestCase):
             " ".join(deploy["if"].split()),
             f"vars.ENABLE_TOOLSHED_PUBLISHING == 'true' && {condition}",
         )
-        self.assertEqual(deploy["needs"], ["setup", "lint", "combine_outputs"])
+        self.assertEqual(deploy["needs"], ["setup", "lint", "combine_outputs", "sirius_release_check"])
+        gate = workflow["jobs"]["sirius_release_check"]
+        self.assertEqual(gate["needs"], "setup")
+        self.assertEqual(
+            " ".join(gate["if"].split()),
+            f"github.repository == 'computational-metabolomics/galaxy-tools' && {condition}",
+        )
+        self.assertEqual(gate["uses"], "./.github/workflows/sirius-integration.yaml")
+        self.assertEqual(gate["with"], {"repositories": "${{ needs.setup.outputs.repository-list }}"})
+        self.assertEqual(gate["permissions"], {"contents": "read", "pull-requests": "read"})
+        self.assertEqual(gate["secrets"], {
+            "SIRIUS_EMAIL": "${{ secrets.SIRIUS_EMAIL }}",
+            "SIRIUS_PASSWORD": "${{ secrets.SIRIUS_PASSWORD }}",
+        })
         report = workflow["jobs"]["deploy-report"]
         self.assertEqual(report["needs"], ["deploy"])
         self.assertEqual(

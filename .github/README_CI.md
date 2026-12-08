@@ -32,6 +32,16 @@ Two checks must pass before a pull request can be merged:
 Tool and data manager tests can be skipped when no relevant wrappers changed. A green check does
 not, by itself, confirm that those tests ran.
 
+### SIRIUS integration
+
+Ordinary pull requests validate the SIRIUS test definitions without a SIRIUS login. To run
+the Galaxy tests before merging, a maintainer can use **Actions → SIRIUS integration → Run
+workflow**. Select `main`, then enter the open PR number and its full 40-character head commit
+ID. Review the wrapper, runner and test files at that commit first. They will run with the
+repository's `SIRIUS_EMAIL` and `SIRIUS_PASSWORD` test credentials. If the PR changes, review
+the new head and use its commit ID. Leave both fields blank to test the wrapper on `main`.
+Manual runs only test the selected revision.
+
 ### Reference data
 
 If you change a data manager or the Hugging Face publisher, CI runs **Verify model mirrors**.
@@ -74,6 +84,8 @@ the two uploads independently.
   Test Tool Shed and then the Main Tool Shed after lint and tests pass. Every data manager
   release with a `mirror` entry must already be published on Hugging Face. The Main Tool Shed
   upload also runs if the Test Tool Shed upload fails. CI reports the result on the merged pull request.
+  If the upload includes SIRIUS, the authenticated Galaxy tests must pass on the merged commit
+  before either Shed receives any tool in that upload. Other uploads skip the SIRIUS tests.
 - When `ENABLE_HF_PUBLISHING=true`, CI publishes data manager releases that have a `mirror`
   entry. See [reference data on Hugging Face](../CONTRIBUTING.md#reference-data-on-hugging-face).
 - **Catalogue:** the catalogue on GitHub Pages is rebuilt and published, with a screenshot for
@@ -84,6 +96,7 @@ the two uploads independently.
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
 | [Build status](workflows/pr.yaml) | Pull requests; selected pushes to `main` | Lints and tests changed tools and data managers; checks Hugging Face reference data; uploads to the Tool Shed when enabled |
+| [SIRIUS integration](workflows/sirius-integration.yaml) | SIRIUS pull requests, manual runs, release checks | Validates test definitions and runs authenticated Galaxy tests for a selected revision |
 | [Weekly global Tool Linting and Tests](workflows/ci.yaml) | Mondays 00:30 UTC, manual runs, `/run-all-tool-tests` | Lints and tests all tools |
 | [Validate and Deploy Catalogue](workflows/docs.yaml) | Pull requests, pushes to `main`, Mondays 00:30 UTC, manual runs | Runs repository tests and lint, builds the catalogue and, from `main`, publishes it on GitHub Pages with a screenshot for the README |
 | [Model mirror verification](workflows/hf-mirror.yml) | Relevant pushes to `main`, manual runs | Tests the Hugging Face publisher, checks reference data and publishes opted-in releases when enabled |

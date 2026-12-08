@@ -33,7 +33,9 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("pull_request", workflows[filename]["on"])
         self.assertFalse(workflows[filename]["on"]["pull_request"])
         # New checks must join the merge gate; deployment jobs are exempt.
-        required = set(workflows[filename]["jobs"]) - {"determine-success", "deploy", "deploy-report"}
+        required = set(workflows[filename]["jobs"]) - {
+            "determine-success", "sirius_release_check", "deploy", "deploy-report",
+        }
         self.assertEqual(set(gate["needs"]), required)
         self.assertIn("always()", gate["if"])
         conditions = " ".join(
